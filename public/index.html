@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistem Toko Sembako</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><h1>🛒 Toko Sembako</h1><small>Sistem Manajemen Toko & Kasir</small></div>
+    <span id="clock"></span>
+  </header>
+  <main class="container">
+    <section class="stats">
+      <article><small>Omzet Hari Ini</small><strong id="revenue">Rp0</strong></article>
+      <article><small>Transaksi Hari Ini</small><strong id="todayCount">0</strong></article>
+      <article><small>Total Produk</small><strong id="productCount">0</strong></article>
+      <article><small>Stok Menipis</small><strong id="lowStock">0</strong></article>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab active" data-page="cashier">Kasir</button>
+      <button class="tab" data-page="products">Produk & Stok</button>
+      <button class="tab" data-page="history">Riwayat Transaksi</button>
+    </nav>
+
+    <section id="cashier" class="page active">
+      <div class="panel">
+        <h2>Kasir / Penjualan</h2>
+        <div class="search-row">
+          <input id="productSearch" placeholder="Cari nama barang...">
+          <select id="productPicker"><option value="">Pilih produk</option></select>
+          <input id="qty" type="number" min="0.01" step="0.01" value="1" aria-label="Jumlah">
+          <button id="addCart">Tambah</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Barang</th><th>Harga</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead><tbody id="cartBody"></tbody></table></div>
+        <div class="checkout">
+          <div><small>Total belanja</small><strong id="cartTotal">Rp0</strong></div>
+          <label>Uang dibayar <input id="paid" type="number" min="0" placeholder="Masukkan pembayaran"></label>
+          <div><small>Kembalian</small><strong id="change">Rp0</strong></div>
+          <button id="checkout" class="primary">Proses Transaksi</button>
+        </div>
+        <p id="cashierMessage" class="message"></p>
+      </div>
+    </section>
+
+    <section id="products" class="page">
+      <div class="panel">
+        <h2>Tambah Produk</h2>
+        <form id="productForm" class="form-grid">
+          <input name="name" placeholder="Nama barang" required>
+          <input name="category" placeholder="Kategori (mis. Beras)">
+          <input name="unit" placeholder="Satuan (kg/pcs/liter)" value="pcs">
+          <input name="purchase_price" type="number" min="0" placeholder="Harga beli" required>
+          <input name="selling_price" type="number" min="0" placeholder="Harga jual" required>
+          <input name="stock" type="number" min="0" step="0.01" placeholder="Stok awal" required>
+          <input name="min_stock" type="number" min="0" step="0.01" placeholder="Batas stok minimum" value="5">
+          <button class="primary" type="submit">Simpan Produk</button>
+        </form>
+        <p id="productMessage" class="message"></p>
+      </div>
+      <div class="panel">
+        <h2>Daftar Produk</h2>
+        <div class="table-wrap"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Harga jual</th><th>Stok</th><th>Aksi</th></tr></thead><tbody id="productsBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <section id="history" class="page">
+      <div class="panel">
+        <h2>Riwayat Transaksi Terakhir</h2>
+        <div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Tanggal</th><th>Total</th><th>Dibayar</th><th>Kembalian</th></tr></thead><tbody id="salesBody"></tbody></table></div>
+      </div>
+      <div class="panel"><h2>Ringkasan 7 Hari</h2><div id="reportList"></div></div>
+    </section>
+
+<section class="barcode-scanner">
+    <h2>Scan Barcode Produk</h2>
+
+    <video
+        id="barcodeVideo"
+        style="width: 100%; max-width: 500px;"
+        autoplay
+        muted
+        playsinline>
+    </video>
+
+    <div>
+        <button id="startScan">
+            Mulai Scan
+        </button>
+
+        <button id="stopScan">
+            Berhenti Scan
+        </button>
+    </div>
+
+    <p id="scanStatus">Kamera belum aktif</p>
+
+    <input
+        type="text"
+        id="barcodeInput"
+        placeholder="Hasil barcode"
+        readonly>
+</section>
+
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

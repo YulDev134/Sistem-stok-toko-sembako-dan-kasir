@@ -1,0 +1,14 @@
+{
+  "name": "sistem-toko-kasir",
+  "version": "1.0.0",
+  "description": "Sistem toko sembako dan kasir berbasis Node.js",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "express": "^4.21.2"
+  }
+}
