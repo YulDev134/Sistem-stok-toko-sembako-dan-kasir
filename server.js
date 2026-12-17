@@ -4,6 +4,8 @@ const Database = require("better-sqlite3");
 const path = require("path");
 const fs = require("fs");
 
+const app = express();
+const PORT = process.env.PORT || 3000;
 
 // Membuat folder database otomatis
 const dataDir = path.join(__dirname, "data");
