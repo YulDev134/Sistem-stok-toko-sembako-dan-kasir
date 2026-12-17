@@ -1,691 +1,1109 @@
 
-/* ============================================
-   SISTEM TOKO DAN KASIR
-   JavaScript Frontend
-============================================ */
+const $ = id => document.getElementById(id);
 
+const money = n =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0
+  }).format(Number(n) || 0);
 
-/* ============================================
-   1. HELPER DAN KONFIGURASI
-============================================ */
-
-const $ = (id) => document.getElementById(id);
-
-const money = (n) =>
-    new Intl.NumberFormat("id-ID", {
-        style: "currency",
-        currency: "IDR",
-        maximumFractionDigits: 0
-    }).format(Number(n) || 0);
+const today = () => new Date().toLocaleDateString("en-CA");
 
 let products = [];
 let cart = [];
-
-/* ============================================
-   2. API REQUEST
-============================================ */
-
-async function api(url, options = {}) {
-    const response = await fetch(url, {
-        headers: {
-            "Content-Type": "application/json"
-        },
-        ...options
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.error || "Permintaan gagal.");
-    }
-
-    return data;
-}
-
-
-/* ============================================
-   3. HELPER TAMBAHAN
-============================================ */
-
-function showMessage(id, text) {
-    const element = $(id);
-
-    if (element) {
-        element.textContent = text;
-    }
-}
-
-
-function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    }[char]));
-}
-
-
-function totalCart() {
-    return cart.reduce(
-        (sum, item) => sum + item.price * item.qty,
-        0
-    );
-}
-
-
-/* ============================================
-   4. DASHBOARD
-============================================ */
-
-async function loadDashboard() {
-    const data = await api("/api/dashboard");
-
-    $("revenue").textContent = money(data.revenue);
-    $("todayCount").textContent = data.count;
-    $("productCount").textContent = data.products;
-    $("lowStock").textContent = data.lowStock;
-}
-
-
-/* ============================================
-   5. MANAJEMEN PRODUK
-============================================ */
-
-async function loadProducts() {
-    products = await api(
-        "/api/products?q=" +
-        encodeURIComponent($("productSearch").value || "")
-    );
-
-    renderProducts();
-    renderProductPicker();
-}
-
-
-function renderProducts() {
-    $("productsBody").innerHTML = products.map((product) => `
-        <tr>
-            <td>${escapeHtml(product.name)}</td>
-
-            <td>${escapeHtml(product.category)}</td>
-
-            <td>${money(product.selling_price)}</td>
-
-            <td class="${product.stock <= product.min_stock ? "low" : ""}">
-                ${product.stock} ${escapeHtml(product.unit)}
-            </td>
-
-            <td>
-                <button data-delete="${product.id}">
-                    Hapus
-                </button>
-            </td>
-        </tr>
-    `).join("");
-}
-
-
-function renderProductPicker() {
-    $("productPicker").innerHTML =
-        '<option value="">Pilih produk</option>' +
-
-        products.map((product) => `
-            <option value="${product.id}">
-                ${escapeHtml(product.name)}
-                — ${money(product.selling_price)}
-                (stok ${product.stock})
-            </option>
-        `).join("");
-}
-
-
-async function saveProduct(event) {
-    event.preventDefault();
-
-    try {
-        const body = Object.fromEntries(
-            new FormData(event.target).entries()
-        );
-
-        [
-            "purchase_price",
-            "selling_price",
-            "stock",
-            "min_stock"
-        ].forEach((key) => {
-            body[key] = Number(body[key]);
-        });
-
-        await api("/api/products", {
-            method: "POST",
-            body: JSON.stringify(body)
-        });
-
-        event.target.reset();
-
-        event.target.elements.unit.value = "pcs";
-        event.target.elements.min_stock.value = 5;
-
-        showMessage(
-            "productMessage",
-            "Produk berhasil disimpan."
-        );
-
-        await Promise.all([
-            loadProducts(),
-            loadDashboard()
-        ]);
-
-    } catch (error) {
-        showMessage("productMessage", error.message);
-    }
-}
-
-
-async function deleteProduct(id) {
-    if (!confirm("Hapus produk ini?")) return;
-
-    try {
-        await api("/api/products/" + id, {
-            method: "DELETE"
-        });
-
-        await Promise.all([
-            loadProducts(),
-            loadDashboard()
-        ]);
-
-    } catch (error) {
-        alert(error.message);
-    }
-}
-
-
-/* ============================================
-   6. KERANJANG BELANJA
-============================================ */
-
-function renderCart() {
-    $("cartBody").innerHTML = cart.map((item, index) => `
-        <tr>
-            <td>${escapeHtml(item.name)}</td>
-
-            <td>${money(item.price)}</td>
-
-            <td>
-                ${item.qty} ${escapeHtml(item.unit)}
-            </td>
-
-            <td>
-                ${money(item.price * item.qty)}
-            </td>
-
-            <td>
-                <button data-remove="${index}">
-                    Hapus
-                </button>
-            </td>
-        </tr>
-    `).join("");
-
-    $("cartTotal").textContent = money(totalCart());
-
-    const paid = Number($("paid").value || 0);
-
-    const change = Math.max(
-        0,
-        paid - totalCart()
-    );
-
-    $("change").textContent = money(change);
-}
-
-
-function addProductToCart(product, qty = 1) {
-    if (!product || qty <= 0) {
-        throw new Error("Produk atau jumlah tidak valid.");
-    }
-
-    const existing = cart.find(
-        (item) => item.product_id === product.id
-    );
-
-    const currentQty = existing ? existing.qty : 0;
-
-    if (currentQty + qty > product.stock) {
-        throw new Error("Jumlah melebihi stok produk.");
-    }
-
-    if (existing) {
-        existing.qty += qty;
-    } else {
-        cart.push({
-            product_id: product.id,
-            name: product.name,
-            price: Number(
-                product.selling_price ?? product.price
-            ),
-            unit: product.unit,
-            qty
-        });
-    }
-
-    renderCart();
-}
-
-
-function addSelectedProduct() {
-    const productId = Number($("productPicker").value);
-    const qty = Number($("qty").value);
-
-    const product = products.find(
-        (item) => item.id === productId
-    );
-
-    try {
-        if (!product || qty <= 0) {
-            throw new Error(
-                "Pilih produk dan jumlah yang benar."
-            );
-        }
-
-        addProductToCart(product, qty);
-
-        showMessage("cashierMessage", "");
-
-    } catch (error) {
-        showMessage("cashierMessage", error.message);
-    }
-}
-
-
-function removeCartItem(index) {
-    cart.splice(index, 1);
-    renderCart();
-}
-
-
-/* ============================================
-   7. CHECKOUT DAN TRANSAKSI
-============================================ */
-
-async function checkout() {
-    try {
-        if (!cart.length) {
-            throw new Error("Keranjang masih kosong.");
-        }
-
-        const total = totalCart();
-        const paid = Number($("paid").value);
-
-        if (!Number.isFinite(paid) || paid < total) {
-            throw new Error("Uang pembayaran tidak mencukupi.");
-        }
-
-        const result = await api("/api/sales", {
-            method: "POST",
-
-            body: JSON.stringify({
-                items: cart.map((item) => ({
-                    product_id: item.product_id,
-                    qty: item.qty
-                })),
-
-                paid
-            })
-        });
-
-        showMessage(
-            "cashierMessage",
-            `Transaksi ${result.invoice} berhasil. ` +
-            `Kembalian ${money(result.change)}.`
-        );
-
-        cart = [];
-
-        $("paid").value = "";
-
-        renderCart();
-
-        await Promise.all([
-            loadProducts(),
-            loadDashboard(),
-            loadHistory()
-        ]);
-
-    } catch (error) {
-        showMessage("cashierMessage", error.message);
-    }
-}
-
-
-/* ============================================
-   8. RIWAYAT DAN LAPORAN
-============================================ */
-
-async function loadHistory() {
-    const sales = await api("/api/sales");
-
-    $("salesBody").innerHTML = sales.map((sale) => `
-        <tr>
-            <td>${escapeHtml(sale.invoice)}</td>
-
-            <td>
-                ${new Date(
-                    sale.created_at + "Z"
-                ).toLocaleString("id-ID")}
-            </td>
-
-            <td>${money(sale.total)}</td>
-
-            <td>${money(sale.paid)}</td>
-
-            <td>${money(sale.change_amount)}</td>
-        </tr>
-    `).join("");
-
-    const reports = await api("/api/reports/daily");
-
-    $("reportList").innerHTML = reports.map((report) => `
-        <p>
-            ${escapeHtml(report.day)}:
-            ${report.transactions} transaksi —
-            <b>${money(report.revenue)}</b>
-        </p>
-    `).join("") || "<p>Belum ada transaksi.</p>";
-}
-
-
-/* ============================================
-   9. NAVIGASI TAB
-============================================ */
-
-function initializeTabs() {
-    document.querySelectorAll(".tab").forEach((button) => {
-
-        button.addEventListener("click", async () => {
-
-            document
-                .querySelectorAll(".tab, .page")
-                .forEach((element) => {
-                    element.classList.remove("active");
-                });
-
-            button.classList.add("active");
-
-            $(button.dataset.page).classList.add("active");
-
-            if (button.dataset.page === "history") {
-                try {
-                    await loadHistory();
-                } catch (error) {
-                    alert(error.message);
-                }
-            }
-
-        });
-
-    });
-}
-
-
-/* ============================================
-   10. JAM DIGITAL
-============================================ */
-
-function tick() {
-    $("clock").textContent =
-        new Date().toLocaleString("id-ID");
-}
-
-
-/* ============================================
-   11. BARCODE SCANNER
-============================================ */
-
-const video = $("barcodeVideo");
-const startButton = $("startScan");
-const stopButton = $("stopScan");
-const scanStatus = $("scanStatus");
-const barcodeInput = $("barcodeInput");
-
 let scannerControls = null;
-let scannerReader = null;
-
 let lastBarcode = "";
 let lastScanTime = 0;
 
 
-async function startBarcodeScanner() {
+// ==================================================
+// 1. FUNGSI DASAR API DAN UTILITAS
+// ==================================================
 
-    try {
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    headers: {
+      "Content-Type": "application/json"
+    },
+    ...options
+  });
 
-        if (scannerControls) return;
+  const data = await response.json();
 
-        scanStatus.textContent = "Memuat scanner...";
+  if (!response.ok) {
+    throw new Error(data.error || "Permintaan gagal.");
+  }
 
-        // Import library ZXing
-        const {
-            BrowserMultiFormatReader
-        } = await import(
-            "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm"
-        );
+  return data;
+}
 
-        scannerReader = new BrowserMultiFormatReader();
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
 
-        scannerControls =
-            await scannerReader.decodeFromVideoDevice(
-                undefined,
-                video,
+function message(id, text) {
+  if ($(id)) {
+    $(id).textContent = text;
+  }
+}
 
-                async (result, error) => {
-
-                    if (!result) return;
-
-                    const barcode = result.getText();
-                    const now = Date.now();
-
-                    // Mencegah barcode terbaca berulang
-                    if (
-                        barcode === lastBarcode &&
-                        now - lastScanTime < 2000
-                    ) {
-                        return;
-                    }
-
-                    lastBarcode = barcode;
-                    lastScanTime = now;
-
-                    barcodeInput.value = barcode;
-
-                    await cariProdukBarcode(barcode);
-
-                }
-            );
-
-        scanStatus.textContent =
-            "Kamera aktif. Arahkan ke barcode.";
-
-    } catch (error) {
-
-        console.error("Scanner error:", error);
-
-        scanStatus.textContent =
-            "Gagal membuka kamera: " + error.message;
-
-        stopBarcodeScanner();
-
-    }
-
+function totalCart() {
+  return cart.reduce((sum, item) => {
+    return sum + item.price * item.qty;
+  }, 0);
 }
 
 
-function stopBarcodeScanner() {
+// ==================================================
+// 2. NAVIGASI HALAMAN
+// ==================================================
 
-    if (scannerControls) {
+function navigateTo(page) {
+  document.querySelectorAll(".tab, .page").forEach(element => {
+    element.classList.remove("active");
+  });
 
-        scannerControls.stop();
-        scannerControls = null;
+  const button = document.querySelector(
+    `.tab[data-page="${page}"]`
+  );
 
-    }
+  const section = $(page);
 
-    scanStatus.textContent = "Kamera dihentikan.";
+  if (button) button.classList.add("active");
+  if (section) section.classList.add("active");
 
+  const names = {
+    dashboard: "Dashboard",
+    cashier: "Pembayaran / Kasir",
+    products: "Input Barang",
+    stock: "Cek Stok",
+    history: "Riwayat Transaksi",
+    reports: "Laporan"
+  };
+
+  $("pageTitle").textContent = names[page] || "Toko Kasir";
+
+  if (page === "history") loadHistory();
+  if (page === "stock") renderStock();
+  if (page === "reports") runReport();
+}
+
+function initNavigation() {
+  document.querySelectorAll(".tab").forEach(button => {
+    button.addEventListener("click", () => {
+      navigateTo(button.dataset.page);
+    });
+  });
+}
+
+function updateClock() {
+  $("clock").textContent = new Date().toLocaleString("id-ID");
 }
 
 
-/* ============================================
-   12. PENCARIAN PRODUK DENGAN BARCODE
-============================================ */
+// ==================================================
+// 3. DASHBOARD
+// ==================================================
 
-async function cariProdukBarcode(barcode) {
+async function loadDashboard() {
+  const dashboard = await api("/api/dashboard");
 
-    try {
+  $("revenue").textContent = money(dashboard.revenue);
+  $("todayCount").textContent = dashboard.count;
+  $("productCount").textContent = dashboard.products;
+  $("lowStock").textContent = dashboard.lowStock;
 
-        const product = await api(
-            "/api/products/barcode/" +
-            encodeURIComponent(barcode)
-        );
+  const sales = await api("/api/sales");
 
-        if (product.stock <= 0) {
+  $("dashboardRecent").innerHTML = sales.slice(0, 5).length
+    ? `
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Total</th>
+            <th>Tanggal</th>
+          </tr>
+        </thead>
 
-            scanStatus.textContent =
-                product.name + " - Stok habis.";
-
-            return;
-
-        }
-
-        addProductToCart(product, 1);
-
-        scanStatus.textContent =
-            "Berhasil ditambahkan: " + product.name;
-
-    } catch (error) {
-
-        scanStatus.textContent = error.message;
-
-    }
-
+        <tbody>
+          ${sales.slice(0, 5).map(sale => `
+            <tr>
+              <td>${esc(sale.invoice)}</td>
+              <td>${money(sale.total)}</td>
+              <td>
+                ${new Date(sale.created_at + "Z").toLocaleString("id-ID")}
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `
+    : '<p class="text-muted">Belum ada transaksi.</p>';
 }
 
 
-/* ============================================
-   13. EVENT LISTENERS
-============================================ */
+// ==================================================
+// 4. MANAJEMEN PRODUK
+// ==================================================
 
-function initializeEvents() {
+async function loadProducts() {
+  products = await api(
+    "/api/products?q=" +
+    encodeURIComponent($("productSearch")?.value || "")
+  );
 
-    // Tambah produk ke keranjang
-    $("addCart").addEventListener(
-        "click",
-        addSelectedProduct
+  renderProducts();
+  renderPicker();
+  renderStock();
+}
+
+function renderProducts() {
+  $("productsBody").innerHTML = products.map(product => `
+    <tr>
+      <td>
+        <b>${esc(product.name)}</b>
+      </td>
+
+      <td>${esc(product.product_code || "-")}</td>
+      <td>${esc(product.barcode || "-")}</td>
+      <td>${esc(product.category)}</td>
+      <td>${money(product.selling_price)}</td>
+
+      <td class="${product.stock <= product.min_stock ? "low-stock" : ""}">
+        ${product.stock} ${esc(product.unit)}
+      </td>
+
+      <td>
+        <button
+          class="btn btn-sm btn-outline-primary me-1"
+          data-edit="${product.id}">
+          Edit
+        </button>
+
+        <button
+          class="btn btn-sm btn-outline-secondary me-1"
+          data-label="${product.id}">
+          Label
+        </button>
+
+        <button
+          class="btn btn-sm btn-outline-danger"
+          data-delete="${product.id}">
+          Hapus
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr>
+      <td colspan="7" class="text-center text-muted">
+        Belum ada produk.
+      </td>
+    </tr>
+  `;
+}
+
+function renderPicker() {
+  $("productPicker").innerHTML = `
+    <option value="">Pilih produk</option>
+    ${
+      products
+        .filter(product => product.stock > 0)
+        .map(product => `
+          <option value="${product.id}">
+            ${esc(product.name)} — ${money(product.selling_price)}
+            (stok ${product.stock})
+          </option>
+        `).join("")
+    }
+  `;
+}
+
+function renderStock() {
+  if (!$("stockBody")) return;
+
+  const query = ($("stockSearch")?.value || "").toLowerCase();
+
+  const rows = products.filter(product => {
+    const searchText = (
+      product.name + " " +
+      (product.barcode || "") + " " +
+      (product.product_code || "")
+    ).toLowerCase();
+
+    return searchText.includes(query);
+  });
+
+  $("stockBody").innerHTML = rows.map(product => `
+    <tr>
+      <td>
+        <b>${esc(product.name)}</b>
+      </td>
+
+      <td>
+        ${esc(product.product_code || "-")}
+        /
+        ${esc(product.barcode || "-")}
+      </td>
+
+      <td>
+        ${product.stock} ${esc(product.unit)}
+      </td>
+
+      <td>${product.min_stock}</td>
+
+      <td class="${product.stock <= product.min_stock ? "low-stock" : "stock-ok"}">
+        ${product.stock <= product.min_stock ? "Stok menipis" : "Aman"}
+      </td>
+
+      <td>
+        <button
+          class="btn btn-sm btn-outline-primary"
+          data-stock="${product.id}">
+          Atur stok
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr>
+      <td colspan="6" class="text-center text-muted">
+        Produk tidak ditemukan.
+      </td>
+    </tr>
+  `;
+}
+
+
+// ==================================================
+// 5. SIMPAN DAN EDIT PRODUK
+// ==================================================
+
+async function saveProduct(event) {
+  event.preventDefault();
+
+  try {
+    const body = Object.fromEntries(
+      new FormData(event.target).entries()
     );
 
-
-    // Hapus produk dari keranjang
-    $("cartBody").addEventListener("click", (event) => {
-
-        const index = event.target.dataset.remove;
-
-        if (index !== undefined) {
-            removeCartItem(Number(index));
-        }
-
+    [
+      "purchase_price",
+      "selling_price",
+      "stock",
+      "min_stock"
+    ].forEach(key => {
+      body[key] = Number(body[key]);
     });
 
+    await api("/api/products", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
 
-    // Input pembayaran
-    $("paid").addEventListener(
-        "input",
-        renderCart
+    event.target.reset();
+
+    event.target.elements.purchase_price.value = 0;
+    event.target.elements.stock.value = 0;
+    event.target.elements.min_stock.value = 5;
+
+    message("productMessage", "Produk berhasil disimpan.");
+
+    await loadProducts();
+    await loadDashboard();
+
+  } catch (error) {
+    message("productMessage", error.message);
+  }
+}
+
+async function editProduct(id) {
+  const product = products.find(item => item.id === Number(id));
+
+  if (!product) return;
+
+  const name = prompt("Nama barang:", product.name);
+  if (name === null) return;
+
+  const price = prompt("Harga jual:", product.selling_price);
+  if (price === null) return;
+
+  const stock = prompt("Stok saat ini:", product.stock);
+  if (stock === null) return;
+
+  try {
+    await api("/api/products/" + id, {
+      method: "PUT",
+      body: JSON.stringify({
+        ...product,
+        name,
+        selling_price: Number(price),
+        stock: Number(stock)
+      })
+    });
+
+    await loadProducts();
+    await loadDashboard();
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+
+// ==================================================
+// 6. CETAK LABEL BARCODE
+// ==================================================
+
+
+function printBarcodeLabel(id) {
+  const product = products.find(
+    item => item.id === Number(id)
+  );
+
+  if (!product) return;
+
+  const code = product.barcode || product.product_code;
+
+  if (!code) {
+    alert("Produk ini belum memiliki barcode atau SKU.");
+    return;
+  }
+
+  // Isi nama produk
+  $("labelProductName").textContent = product.name;
+
+  // Isi kode barcode
+  $("labelBarcodeText").textContent = code;
+
+  // Buat gambar barcode
+  JsBarcode("#labelBarcode", code, {
+    format: "CODE128",
+    width: 1.5,
+    height: 38,
+    displayValue: false,
+    margin: 2
+  });
+
+  // Jalankan perintah cetak
+  window.print();
+}
+
+
+
+// ==================================================
+// 7. HAPUS PRODUK DAN ATUR STOK
+// ==================================================
+
+async function deleteProduct(id) {
+  if (!confirm("Hapus produk ini?")) return;
+
+  try {
+    await api("/api/products/" + id, {
+      method: "DELETE"
+    });
+
+    await loadProducts();
+    await loadDashboard();
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function adjustStock(id) {
+  const product = products.find(item => item.id === Number(id));
+
+  if (!product) return;
+
+  const value = prompt(
+    `Masukkan stok baru untuk ${product.name}:`,
+    product.stock
+  );
+
+  if (value === null) return;
+
+  const stock = Number(value);
+
+  if (!Number.isFinite(stock) || stock < 0) {
+    alert("Stok tidak valid.");
+    return;
+  }
+
+  try {
+    await api("/api/products/" + id, {
+      method: "PUT",
+      body: JSON.stringify({
+        ...product,
+        stock
+      })
+    });
+
+    await loadProducts();
+    await loadDashboard();
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+
+// ==================================================
+// 8. KERANJANG KASIR
+// ==================================================
+
+function renderCart() {
+  $("cartBody").innerHTML = cart.map((item, index) => `
+    <tr>
+      <td>
+        <b>${esc(item.name)}</b>
+      </td>
+
+      <td>${money(item.price)}</td>
+
+      <td>
+        <input
+          class="form-control form-control-sm cart-qty"
+          data-qty="${index}"
+          type="number"
+          min="0.01"
+          step="any"
+          value="${item.qty}"
+          style="width: 78px"
+        >
+      </td>
+
+      <td>${money(item.price * item.qty)}</td>
+
+      <td>
+        <button
+          class="btn btn-sm btn-outline-danger"
+          data-remove="${index}">
+          ×
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr>
+      <td colspan="5" class="text-center text-muted py-4">
+        Keranjang masih kosong.
+      </td>
+    </tr>
+  `;
+
+  $("cartTotal").textContent = money(totalCart());
+  $("paymentTotal").textContent = money(totalCart());
+  $("cartCount").textContent = cart.length + " produk";
+
+  $("change").textContent = money(
+    Math.max(0, Number($("paid").value || 0) - totalCart())
+  );
+}
+
+function addToCart(product, qty = 1) {
+  if (!product || qty <= 0) {
+    throw new Error("Produk atau jumlah tidak valid.");
+  }
+
+  const oldItem = cart.find(
+    item => item.product_id === product.id
+  );
+
+  const currentQty = oldItem ? oldItem.qty : 0;
+
+  if (currentQty + qty > product.stock) {
+    throw new Error(
+      `Stok ${product.name} tidak cukup. Tersedia ${product.stock}.`
+    );
+  }
+
+  if (oldItem) {
+    oldItem.qty += qty;
+  } else {
+    cart.push({
+      product_id: product.id,
+      name: product.name,
+      price: Number(product.selling_price),
+      unit: product.unit,
+      qty
+    });
+  }
+
+  renderCart();
+}
+
+function addSelected() {
+  try {
+    const product = products.find(
+      item => item.id === Number($("productPicker").value)
     );
 
-
-    // Checkout
-    $("checkout").addEventListener(
-        "click",
-        checkout
-    );
-
-
-    // Form tambah produk
-    $("productForm").addEventListener(
-        "submit",
-        saveProduct
-    );
-
-
-    // Hapus produk
-    $("productsBody").addEventListener(
-        "click",
-        (event) => {
-
-            const id = event.target.dataset.delete;
-
-            if (id) {
-                deleteProduct(id);
-            }
-
-        }
-    );
-
-
-    // Pencarian produk
-    $("productSearch").addEventListener(
-        "input",
-        loadProducts
-    );
-
-
-    // Barcode scanner
-    if (startButton && stopButton) {
-
-        startButton.addEventListener(
-            "click",
-            startBarcodeScanner
-        );
-
-        stopButton.addEventListener(
-            "click",
-            stopBarcodeScanner
-        );
-
+    if (!product) {
+      throw new Error("Pilih produk terlebih dahulu.");
     }
 
+    addToCart(product, Number($("qty").value));
+
+    message("cashierMessage", "");
+
+  } catch (error) {
+    message("cashierMessage", error.message);
+  }
 }
-/* ============================================
-   14. INISIALISASI APLIKASI
-============================================ */
 
-async function initializeApp() {
 
-    initializeEvents();
-    initializeTabs();
+// ==================================================
+// 9. SCAN DAN PENCARIAN BARCODE
+// ==================================================
 
-    tick();
+async function lookupBarcode(code) {
+  if (!code) return;
 
-    setInterval(tick, 1000);
+  try {
+    const product = await api(
+      "/api/products/barcode/" + encodeURIComponent(code.trim())
+    );
+
+    addToCart(product, 1);
+
+    message(
+      "scanStatus",
+      "Berhasil ditambahkan: " + product.name
+    );
+
+    message("cashierMessage", "");
+
+  } catch (error) {
+    message("scanStatus", error.message);
+  }
+
+  $("barcodeInput").value = "";
+  $("barcodeInput").focus();
+}
+
+
+// ==================================================
+// 10. CHECKOUT / PEMBAYARAN
+// ==================================================
+
+async function checkout() {
+  try {
+    if (!cart.length) {
+      throw new Error("Keranjang masih kosong.");
+    }
+
+    const paid = Number($("paid").value);
+    const total = totalCart();
+
+    if (!Number.isFinite(paid) || paid < total) {
+      throw new Error("Uang pembayaran tidak mencukupi.");
+    }
+
+    const result = await api("/api/sales", {
+      method: "POST",
+
+      body: JSON.stringify({
+        items: cart.map(item => ({
+          product_id: item.product_id,
+          qty: item.qty
+        })),
+
+        paid
+      })
+    });
+
+    const sale = await api("/api/sales/" + result.id);
+
+    cart = [];
+
+    $("paid").value = "";
 
     renderCart();
+    showReceipt(sale, true);
 
-    try {
+    message(
+      "cashierMessage",
+      `Transaksi ${result.invoice} berhasil. Kembalian ${money(result.change)}.`
+    );
 
-        await Promise.all([
-            loadDashboard(),
-            loadProducts(),
-            loadHistory()
-        ]);
+    await loadProducts();
+    await loadDashboard();
+    await loadHistory();
 
-    } catch (error) {
-
-        alert(error.message);
-
-    }
-
+  } catch (error) {
+    message("cashierMessage", error.message);
+  }
 }
 
-// Jalankan aplikasi
-initializeApp();
+
+// ==================================================
+// 11. CETAK NOTA TRANSAKSI
+// ==================================================
+
+function showReceipt(sale, print = false) {
+  const date = new Date(
+    sale.created_at + "Z"
+  ).toLocaleString("id-ID");
+
+  $("receiptArea").innerHTML = `
+    <h2>NAMA TOKO ANDA</h2>
+
+    <div class="center">
+      Alamat toko / nomor telepon
+    </div>
+
+    <hr>
+
+    <div>No: ${esc(sale.invoice)}</div>
+    <div>${esc(date)}</div>
+
+    <hr>
+
+    <table>
+      ${sale.items.map(item => `
+        <tr>
+          <td colspan="2">
+            ${esc(item.product_name)}
+          </td>
+        </tr>
+
+        <tr>
+          <td>
+            ${item.qty} x ${money(item.price)}
+          </td>
+
+          <td class="right">
+            ${money(item.subtotal)}
+          </td>
+        </tr>
+      `).join("")}
+    </table>
+
+    <hr>
+
+    <table>
+      <tr>
+        <td><b>Total</b></td>
+        <td class="right">
+          <b>${money(sale.total)}</b>
+        </td>
+      </tr>
+
+      <tr>
+        <td>Bayar</td>
+        <td class="right">
+          ${money(sale.paid)}
+        </td>
+      </tr>
+
+      <tr>
+        <td>Kembali</td>
+        <td class="right">
+          ${money(sale.change_amount)}
+        </td>
+      </tr>
+    </table>
+
+    <hr>
+
+    <div class="center">
+      Terima kasih telah berbelanja
+    </div>
+  `;
+
+  if (print) {
+    window.print();
+  }
+}
+
+
+// ==================================================
+// 12. RIWAYAT TRANSAKSI
+// ==================================================
+
+async function loadHistory() {
+  const sales = await api("/api/sales");
+
+  $("salesBody").innerHTML = sales.map(sale => `
+    <tr>
+      <td>
+        <b>${esc(sale.invoice)}</b>
+      </td>
+
+      <td>
+        ${new Date(sale.created_at + "Z").toLocaleString("id-ID")}
+      </td>
+
+      <td>${money(sale.total)}</td>
+      <td>${money(sale.paid)}</td>
+      <td>${money(sale.change_amount)}</td>
+
+      <td>
+        <button
+          class="btn btn-sm btn-outline-primary"
+          data-receipt="${sale.id}">
+          Cetak Nota
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr>
+      <td colspan="6" class="text-center text-muted">
+        Belum ada transaksi.
+      </td>
+    </tr>
+  `;
+}
+
+async function printSale(id) {
+  try {
+    const sale = await api("/api/sales/" + id);
+
+    showReceipt(sale, true);
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+
+// ==================================================
+// 13. LAPORAN PENJUALAN
+// ==================================================
+
+async function runReport() {
+  const from = $("reportFrom").value || today();
+  const to = $("reportTo").value || from;
+
+  try {
+    const report = await api(
+      `/api/reports/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    );
+
+    $("reportRevenue").textContent = money(report.revenue);
+
+    $("reportTransactions").textContent = report.transactions;
+
+    $("reportItems").innerHTML = report.items.map(item => `
+      <tr>
+        <td>${esc(item.product_name)}</td>
+        <td>${item.qty}</td>
+        <td>${money(item.revenue)}</td>
+      </tr>
+    `).join("") || `
+      <tr>
+        <td colspan="3" class="text-muted text-center">
+          Tidak ada penjualan pada periode ini.
+        </td>
+      </tr>
+    `;
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+
+// ==================================================
+// 14. SCANNER BARCODE MENGGUNAKAN KAMERA
+// ==================================================
+
+async function startCamera() {
+  try {
+    const { BrowserMultiFormatReader } = await import(
+      "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm"
+    );
+
+    const reader = new BrowserMultiFormatReader();
+
+    $("barcodeVideo").classList.add("active");
+
+    scannerControls = await reader.decodeFromVideoDevice(
+      undefined,
+      $("barcodeVideo"),
+
+      async result => {
+        if (!result) return;
+
+        const code = result.getText();
+        const now = Date.now();
+
+        if (
+          code === lastBarcode &&
+          now - lastScanTime < 1800
+        ) {
+          return;
+        }
+
+        lastBarcode = code;
+        lastScanTime = now;
+
+        $("barcodeInput").value = code;
+
+        await lookupBarcode(code);
+      }
+    );
+
+    message(
+      "scanStatus",
+      "Kamera aktif. Arahkan ke barcode."
+    );
+
+  } catch (error) {
+    message(
+      "scanStatus",
+      "Kamera gagal dibuka: " +
+      error.message +
+      " (gunakan localhost atau HTTPS)."
+    );
+  }
+}
+
+function stopCamera() {
+  if (scannerControls) {
+    scannerControls.stop();
+    scannerControls = null;
+  }
+
+  $("barcodeVideo").classList.remove("active");
+
+  message("scanStatus", "Kamera dihentikan.");
+}
+
+
+// ==================================================
+// 15. EVENT LISTENER
+// ==================================================
+
+function initEvents() {
+
+
+$("productCode").addEventListener(
+  "input",
+  generateProductBarcode
+);
+
+$("productBarcode").addEventListener(
+  "input",
+  generateProductBarcode
+);
+
+  // Form produk
+  $("productForm").addEventListener(
+    "submit",
+    saveProduct
+  );
+
+  // Kasir
+  $("addCart").addEventListener(
+    "click",
+    addSelected
+  );
+
+  $("paid").addEventListener(
+    "input",
+    renderCart
+  );
+
+  $("checkout").addEventListener(
+    "click",
+    checkout
+  );
+
+  // Input barcode
+  $("barcodeLookup").addEventListener(
+    "click",
+    () => lookupBarcode($("barcodeInput").value)
+  );
+
+  $("barcodeInput").addEventListener(
+    "keydown",
+    event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+
+        lookupBarcode(event.target.value);
+      }
+    }
+  );
+
+  // Kamera scanner
+  $("startScan").addEventListener(
+    "click",
+    startCamera
+  );
+
+  $("stopScan").addEventListener(
+    "click",
+    stopCamera
+  );
+
+  // Tombol produk: edit, label, hapus
+  $("productsBody").addEventListener(
+    "click",
+    event => {
+      if (event.target.dataset.delete) {
+        deleteProduct(event.target.dataset.delete);
+      }
+
+      if (event.target.dataset.edit) {
+        editProduct(event.target.dataset.edit);
+      }
+
+      if (event.target.dataset.label) {
+        printBarcodeLabel(event.target.dataset.label);
+      }
+    }
+  );
+
+  // Hapus produk dari keranjang
+  $("cartBody").addEventListener(
+    "click",
+    event => {
+      if (event.target.dataset.remove !== undefined) {
+        cart.splice(
+          Number(event.target.dataset.remove),
+          1
+        );
+
+        renderCart();
+      }
+    }
+  );
+
+  // Ubah jumlah produk dalam keranjang
+  $("cartBody").addEventListener(
+    "change",
+    event => {
+      if (event.target.dataset.qty !== undefined) {
+        const index = Number(event.target.dataset.qty);
+        const qty = Number(event.target.value);
+
+        const product = products.find(
+          item => item.id === cart[index].product_id
+        );
+
+        if (
+          !qty ||
+          qty < 0 ||
+          qty > product.stock
+        ) {
+          alert("Jumlah tidak valid atau melebihi stok.");
+
+          renderCart();
+          return;
+        }
+
+        cart[index].qty = qty;
+
+        renderCart();
+      }
+    }
+  );
+
+  // Pencarian produk dan stok
+  $("productSearch").addEventListener(
+    "input",
+    loadProducts
+  );
+
+  $("stockSearch").addEventListener(
+    "input",
+    renderStock
+  );
+
+  // Atur stok
+  $("stockBody").addEventListener(
+    "click",
+    event => {
+      if (event.target.dataset.stock) {
+        adjustStock(event.target.dataset.stock);
+      }
+    }
+  );
+
+  // Cetak nota dari riwayat
+  $("salesBody").addEventListener(
+    "click",
+    event => {
+      if (event.target.dataset.receipt) {
+        printSale(event.target.dataset.receipt);
+      }
+    }
+  );
+
+  // Jalankan laporan
+  $("runReport").addEventListener(
+    "click",
+    runReport
+  );
+}
+
+
+// ==================================================
+// 16. INISIALISASI APLIKASI
+// ==================================================
+
+async function init() {
+  initNavigation();
+  initEvents();
+
+  updateClock();
+
+  setInterval(updateClock, 1000);
+
+  $("reportFrom").value = today();
+  $("reportTo").value = today();
+
+  renderCart();
+
+  try {
+    await Promise.all([
+      loadDashboard(),
+      loadProducts(),
+      loadHistory()
+    ]);
+
+  } catch (error) {
+    alert(
+      "Gagal memuat aplikasi: " + error.message
+    );
+  }
+}
+
+
+function generateProductBarcode() {
+  const code = $("product_code").value.trim();
+
+  const barcodePreview = $("productBarcodePreview");
+  const barcodeText = $("productBarcodeText");
+
+  if (!code) {
+    barcodePreview.innerHTML = "";
+    barcodeText.textContent = "";
+    return;
+  }
+
+  JsBarcode("#productBarcodePreview", code, {
+    format: "CODE128",
+    width: 2,
+    height: 60,
+    displayValue: false,
+    margin: 5
+  });
+
+  barcodeText.textContent = code;
+}
+
+
+// ==================================================
+// 17. JALANKAN APLIKASI
+// ==================================================
+
+init();
