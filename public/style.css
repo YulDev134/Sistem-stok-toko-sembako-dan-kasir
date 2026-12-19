@@ -796,3 +796,64 @@ body {
   max-width: 100%;
   height: auto;
 }
+.product-barcode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 130px;
+}
+
+.product-barcode svg {
+  max-width: 150px;
+  height: 35px;
+}
+
+.product-barcode small {
+  font-size: 10px;
+  margin-top: 2px;
+  color: #666;
+  white-space: nowrap;
+}
+/* Tampilan nama dan barcode pada daftar produk */
+.product-name-barcode {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 300px;
+}
+
+.product-info {
+  min-width: 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.product-info b {
+  font-size: 14px;
+}
+
+.product-info small {
+  color: #777;
+  font-size: 11px;
+}
+
+.product-barcode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 130px;
+}
+
+.product-barcode svg {
+  width: 130px;
+  height: 40px;
+}
+
+.product-barcode small {
+  font-size: 10px;
+  color: #666;
+  white-space: nowrap;
+}

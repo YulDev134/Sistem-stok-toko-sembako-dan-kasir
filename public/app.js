@@ -166,48 +166,82 @@ async function loadProducts() {
 }
 
 function renderProducts() {
-  $("productsBody").innerHTML = products.map(product => `
+  $("productsBody").innerHTML = products.map(product => {
+    const code = product.barcode || product.product_code;
+
+    return `
+      <tr>
+        <td>
+          <div class="d-flex align-items-center gap-3">
+
+            <div>
+              <b>${esc(product.name)}</b>
+              <div class="text-muted small">
+                ${esc(product.product_code || "-")}
+              </div>
+            </div>
+
+            <div class="product-barcode">
+              ${
+                code
+                  ? `
+                    <svg
+                      class="product-barcode-svg"
+                      data-barcode="${esc(code)}">
+                    </svg>
+                    <small>${esc(code)}</small>
+                  `
+                  : '<small class="text-muted">Belum ada barcode</small>'
+              }
+            </div>
+
+          </div>
+        </td>
+
+        <td>${esc(product.barcode || "-")}</td>
+        <td>${esc(product.category)}</td>
+        <td>${money(product.selling_price)}</td>
+
+        <td class="${product.stock <= product.min_stock ? "low-stock" : ""}">
+          ${product.stock} ${esc(product.unit)}
+        </td>
+
+        <td>
+          <button class="btn btn-sm btn-outline-primary me-1"
+            data-edit="${product.id}">
+            Edit
+          </button>
+
+          <button class="btn btn-sm btn-outline-secondary me-1"
+            data-label="${product.id}">
+            Label
+          </button>
+
+          <button class="btn btn-sm btn-outline-danger"
+            data-delete="${product.id}">
+            Hapus
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join("") || `
     <tr>
-      <td>
-        <b>${esc(product.name)}</b>
-      </td>
-
-      <td>${esc(product.product_code || "-")}</td>
-      <td>${esc(product.barcode || "-")}</td>
-      <td>${esc(product.category)}</td>
-      <td>${money(product.selling_price)}</td>
-
-      <td class="${product.stock <= product.min_stock ? "low-stock" : ""}">
-        ${product.stock} ${esc(product.unit)}
-      </td>
-
-      <td>
-        <button
-          class="btn btn-sm btn-outline-primary me-1"
-          data-edit="${product.id}">
-          Edit
-        </button>
-
-        <button
-          class="btn btn-sm btn-outline-secondary me-1"
-          data-label="${product.id}">
-          Label
-        </button>
-
-        <button
-          class="btn btn-sm btn-outline-danger"
-          data-delete="${product.id}">
-          Hapus
-        </button>
-      </td>
-    </tr>
-  `).join("") || `
-    <tr>
-      <td colspan="7" class="text-center text-muted">
+      <td colspan="6" class="text-center text-muted">
         Belum ada produk.
       </td>
     </tr>
   `;
+
+  // Generate barcode setiap produk
+  document.querySelectorAll(".product-barcode-svg").forEach(svg => {
+    JsBarcode(svg, svg.dataset.barcode, {
+      format: "CODE128",
+      width: 1,
+      height: 30,
+      displayValue: false,
+      margin: 2
+    });
+  });
 }
 
 function renderPicker() {
@@ -293,13 +327,30 @@ async function saveProduct(event) {
       new FormData(event.target).entries()
     );
 
+    // Rapikan kode barang dan barcode
+    body.product_code = (body.product_code || "").trim();
+    body.barcode = (body.barcode || "").trim();
+
+    // Jika barcode pabrik kosong, gunakan kode barang sebagai barcode
+    if (!body.barcode) {
+      body.barcode = body.product_code;
+    }
+
+    // Minimal harus ada kode barang atau barcode
+    if (!body.product_code && !body.barcode) {
+      throw new Error(
+        "Masukkan kode barang atau barcode terlebih dahulu."
+      );
+    }
+
+    // Konversi harga dan stok menjadi angka
     [
       "purchase_price",
       "selling_price",
       "stock",
       "min_stock"
     ].forEach(key => {
-      body[key] = Number(body[key]);
+      body[key] = Number(body[key]) || 0;
     });
 
     await api("/api/products", {
@@ -313,6 +364,9 @@ async function saveProduct(event) {
     event.target.elements.stock.value = 0;
     event.target.elements.min_stock.value = 5;
 
+    // Bersihkan preview barcode
+    generateProductBarcode();
+
     message("productMessage", "Produk berhasil disimpan.");
 
     await loadProducts();
@@ -322,6 +376,8 @@ async function saveProduct(event) {
     message("productMessage", error.message);
   }
 }
+
+   
 
 async function editProduct(id) {
   const product = products.find(item => item.id === Number(id));
@@ -367,22 +423,26 @@ function printBarcodeLabel(id) {
     item => item.id === Number(id)
   );
 
-  if (!product) return;
+  if (!product) {
+    alert("Produk tidak ditemukan.");
+    return;
+  }
+
+  if (typeof JsBarcode === "undefined") {
+    alert("Library barcode belum berhasil dimuat.");
+    return;
+  }
 
   const code = product.barcode || product.product_code;
 
   if (!code) {
-    alert("Produk ini belum memiliki barcode atau SKU.");
+    alert("Produk belum memiliki barcode atau kode barang.");
     return;
   }
 
-  // Isi nama produk
   $("labelProductName").textContent = product.name;
-
-  // Isi kode barcode
   $("labelBarcodeText").textContent = code;
 
-  // Buat gambar barcode
   JsBarcode("#labelBarcode", code, {
     format: "CODE128",
     width: 1.5,
@@ -391,10 +451,8 @@ function printBarcodeLabel(id) {
     margin: 2
   });
 
-  // Jalankan perintah cetak
   window.print();
 }
-
 
 
 // ==================================================
@@ -945,22 +1003,30 @@ $("productBarcode").addEventListener(
   );
 
   // Tombol produk: edit, label, hapus
-  $("productsBody").addEventListener(
-    "click",
-    event => {
-      if (event.target.dataset.delete) {
-        deleteProduct(event.target.dataset.delete);
-      }
+ // Tombol produk: edit, label, hapus
+// Tombol produk: edit, label, hapus
+$("productsBody").addEventListener("click", event => {
 
-      if (event.target.dataset.edit) {
-        editProduct(event.target.dataset.edit);
-      }
+  const deleteButton = event.target.closest("[data-delete]");
+  const editButton = event.target.closest("[data-edit]");
+  const labelButton = event.target.closest("[data-label]");
 
-      if (event.target.dataset.label) {
-        printBarcodeLabel(event.target.dataset.label);
-      }
-    }
-  );
+  if (deleteButton) {
+    deleteProduct(deleteButton.dataset.delete);
+    return;
+  }
+
+  if (editButton) {
+    editProduct(editButton.dataset.edit);
+    return;
+  }
+
+  if (labelButton) {
+    printBarcodeLabel(labelButton.dataset.label);
+    return;
+  }
+
+});
 
   // Hapus produk dari keranjang
   $("cartBody").addEventListener(
@@ -1078,11 +1144,17 @@ async function init() {
 }
 
 
+
 function generateProductBarcode() {
-  const code = $("product_code").value.trim();
+  const productCode = $("productCode").value.trim();
+  const productBarcode = $("productBarcode").value.trim();
 
   const barcodePreview = $("productBarcodePreview");
   const barcodeText = $("productBarcodeText");
+
+  // Prioritaskan barcode pabrik jika diisi.
+  // Jika kosong, gunakan kode barang/SKU.
+  const code = productBarcode || productCode;
 
   if (!code) {
     barcodePreview.innerHTML = "";
@@ -1090,15 +1162,21 @@ function generateProductBarcode() {
     return;
   }
 
-  JsBarcode("#productBarcodePreview", code, {
-    format: "CODE128",
-    width: 2,
-    height: 60,
-    displayValue: false,
-    margin: 5
-  });
+  try {
+    JsBarcode("#productBarcodePreview", code, {
+      format: "CODE128",
+      width: 2,
+      height: 60,
+      displayValue: false,
+      margin: 5
+    });
 
-  barcodeText.textContent = code;
+    barcodeText.textContent = code;
+
+  } catch (error) {
+    barcodePreview.innerHTML = "";
+    barcodeText.textContent = "Kode barcode tidak valid.";
+  }
 }
 
 
