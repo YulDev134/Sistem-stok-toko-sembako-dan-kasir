@@ -149,12 +149,43 @@
       </div>
     </section>
 
-    <section id="stock" class="page">
-      <div class="section-intro"><h2>Cek Stok</h2><p>Pantau persediaan dan lakukan penyesuaian stok saat ada barang masuk atau koreksi.</p></div>
-      <div class="panel"><div class="panel-heading"><div><h3>Persediaan Barang</h3><p>Produk dengan stok sama dengan atau di bawah batas minimum akan ditandai.</p></div><input id="stockSearch" class="form-control search-box" placeholder="Cari barang..."></div>
-        <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Nama Barang</th><th>Kode / Barcode</th><th>Stok Saat Ini</th><th>Min. Stok</th><th>Status</th><th>Penyesuaian</th></tr></thead><tbody id="stockBody"></tbody></table></div>
+  
+<section id="stock" class="page">
+  <div class="section-intro">
+    <h2>Manajemen Stok</h2>
+    <p>Pantau persediaan barang dan atur jumlah stok toko.</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-heading">
+      <div>
+        <h3>Daftar Persediaan Barang</h3>
+        <p>Informasi stok seluruh barang yang terdaftar.</p>
       </div>
-    </section>
+      <input
+        id="stockSearch"
+        class="form-control search-box"
+        placeholder="Cari nama barang..."
+      >
+    </div>
+
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>Nama Barang</th>
+            <th>Stok Saat Ini</th>
+            <th>Minimum Stok</th>
+            <th>Status</th>
+            <th>Atur Stok</th>
+          </tr>
+        </thead>
+        <tbody id="stockBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 
     <section id="history" class="page">
       <div class="section-intro"><h2>Riwayat Transaksi</h2><p>Lihat nota yang pernah dibuat dan cetak ulang struk.</p></div>

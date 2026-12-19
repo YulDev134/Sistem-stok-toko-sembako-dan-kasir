@@ -260,59 +260,70 @@ function renderPicker() {
   `;
 }
 
+
 function renderStock() {
   if (!$("stockBody")) return;
 
   const query = ($("stockSearch")?.value || "").toLowerCase();
 
-  const rows = products.filter(product => {
-    const searchText = (
-      product.name + " " +
-      (product.barcode || "") + " " +
-      (product.product_code || "")
-    ).toLowerCase();
+  const rows = products.filter(product =>
+    product.name.toLowerCase().includes(query)
+  );
 
-    return searchText.includes(query);
-  });
+  $("stockBody").innerHTML = rows.map(product => {
+    let status = "";
+    let statusClass = "";
 
-  $("stockBody").innerHTML = rows.map(product => `
+    if (product.stock <= 0) {
+      status = "Habis";
+      statusClass = "text-bg-danger";
+    } else if (product.stock <= product.min_stock) {
+      status = "Menipis";
+      statusClass = "text-bg-warning";
+    } else {
+      status = "Aman";
+      statusClass = "text-bg-success";
+    }
+
+    return `
+      <tr>
+        <td>
+          <b>${esc(product.name)}</b>
+          <div class="small text-muted">
+            ${esc(product.category || "Lainnya")}
+          </div>
+        </td>
+
+        <td>
+          <b>${product.stock}</b> ${esc(product.unit)}
+        </td>
+
+        <td>${product.min_stock} ${esc(product.unit)}</td>
+
+        <td>
+          <span class="badge ${statusClass}">
+            ${status}
+          </span>
+        </td>
+
+        <td>
+          <button
+            class="btn btn-sm btn-outline-primary"
+            data-stock="${product.id}">
+            Atur Stok
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join("") || `
     <tr>
-      <td>
-        <b>${esc(product.name)}</b>
-      </td>
-
-      <td>
-        ${esc(product.product_code || "-")}
-        /
-        ${esc(product.barcode || "-")}
-      </td>
-
-      <td>
-        ${product.stock} ${esc(product.unit)}
-      </td>
-
-      <td>${product.min_stock}</td>
-
-      <td class="${product.stock <= product.min_stock ? "low-stock" : "stock-ok"}">
-        ${product.stock <= product.min_stock ? "Stok menipis" : "Aman"}
-      </td>
-
-      <td>
-        <button
-          class="btn btn-sm btn-outline-primary"
-          data-stock="${product.id}">
-          Atur stok
-        </button>
-      </td>
-    </tr>
-  `).join("") || `
-    <tr>
-      <td colspan="6" class="text-center text-muted">
+      <td colspan="5" class="text-center text-muted">
         Produk tidak ditemukan.
       </td>
     </tr>
   `;
 }
+
 
 
 // ==================================================
@@ -475,22 +486,38 @@ async function deleteProduct(id) {
   }
 }
 
+
 async function adjustStock(id) {
-  const product = products.find(item => item.id === Number(id));
+  const product = products.find(
+    item => item.id === Number(id)
+  );
 
   if (!product) return;
 
-  const value = prompt(
-    `Masukkan stok baru untuk ${product.name}:`,
+  const stockValue = prompt(
+    `Stok saat ini untuk ${product.name}:`,
     product.stock
   );
 
-  if (value === null) return;
+  if (stockValue === null) return;
 
-  const stock = Number(value);
+  const minValue = prompt(
+    `Minimum stok untuk ${product.name}:`,
+    product.min_stock
+  );
 
-  if (!Number.isFinite(stock) || stock < 0) {
-    alert("Stok tidak valid.");
+  if (minValue === null) return;
+
+  const stock = Number(stockValue);
+  const min_stock = Number(minValue);
+
+  if (
+    !Number.isFinite(stock) ||
+    !Number.isFinite(min_stock) ||
+    stock < 0 ||
+    min_stock < 0
+  ) {
+    alert("Jumlah stok tidak valid.");
     return;
   }
 
@@ -499,7 +526,8 @@ async function adjustStock(id) {
       method: "PUT",
       body: JSON.stringify({
         ...product,
-        stock
+        stock,
+        min_stock
       })
     });
 
@@ -510,6 +538,7 @@ async function adjustStock(id) {
     alert(error.message);
   }
 }
+
 
 
 // ==================================================
